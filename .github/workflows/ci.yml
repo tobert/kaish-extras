@@ -1,6 +1,7 @@
 # The gates, cribbed from kaish's ci.yml: clippy on the wasm target (the only
 # target kaish-web builds for), the full site build + real-time e2e, and the
-# Rust tool crates (build, clippy, test, dependency tripwires, wasm guard).
+# Rust tool crates (build, clippy, test on both ends of their kaish range,
+# dependency tripwires, wasm guard).
 #
 # Runs on pull_request **and** on push to main. Main matters because we work
 # on main directly while kaish-extras hardens. This was `pull_request` only,
@@ -183,6 +184,33 @@ jobs:
         run: |
           curl --version
           cargo test -p kaish-tools-curl --locked
+
+  tool-low-end:
+    name: tool crates on the oldest kaish in their range
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable branch, pinned 2026-07-05
+        with:
+          toolchain: stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          key: tool-low-end
+
+      # The tool crates accept two kaish minors and Cargo.lock holds the newer
+      # one, so every other job tests only that. The script moves the lockfile
+      # to the older minor and fails unless every kaish crate follows.
+      - name: Test on the low end of the kaish range
+        env:
+          KAISH_REQUIRE_CURL_ORACLE: "1"
+        run: |
+          curl --version
+          git --version
+          scripts/test-low-end.sh
 
   git-tool-dependency-tripwires:
     name: kaish-tools-git dependency tripwire (${{ matrix.pkg }})
