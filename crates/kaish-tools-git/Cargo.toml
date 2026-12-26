@@ -198,7 +198,7 @@ tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
 #   of this crate depends on but a compiler cannot check — what `$(git …)`
 #   binds, and what it carries.
 [dev-dependencies]
-kaish-kernel = { workspace = true }
+kaish-kernel = { version = ">=0.19, <0.21", default-features = false }
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros"] }
