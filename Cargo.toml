@@ -10,42 +10,24 @@ authors = ["Amy Tobey <tobert@gmail.com>"]
 repository = "https://github.com/tobert/kaish-extras"
 
 [workspace.dependencies]
-# Every kaish crate must pin the SAME version — mixing them would put two
-# copies of a kaish crate in the graph.
+# Published crates.io versions, not git revs: an embedder outside kaish's
+# repository depends on kaish this way.
 #
-# These are **published crates.io versions**, not git revs: an honest external
-# embedder depends on kaish the way any other embedder would, and a git rev is
-# a development affordance no real embedder has.
-#
-# `"0.19"` is `^0.19` — every 0.19.x patch resolves, nothing higher. That is
-# the range downstream embedders unify against: a host crate (kaijutsu) that
-# asks for kaish-types 0.19.0 gets one copy shared with the tools here, no
-# change needed in this workspace. 0.20 is a different story — pre-1.0, a minor
-# is a breaking release (0.15 turned `Pipeline::commands` into `stages`; 0.16
-# made `Stmt`, `Token`, `IssueCode` and 27 more `#[non_exhaustive]`; 0.17 made
-# `ExecContext` `#[non_exhaustive]` and removed the plan-side redaction API;
-# 0.18 sealed `ToolCtx` and began answering a verbatim tool's `--help`; 0.19
-# gave `DirEntry` four new fields), so it lands here as a deliberate bump that
-# has to build, not as a widened range claiming a compatibility nobody
-# verified.
-#
-# A **two-minor range** (`">=0.19, <0.21"`) is the open question, deferred to
-# the publish PR rather than settled here. It would only ever help the two tool
-# crates, since nothing downstream links `kaish-web`, and neither tool crate is
-# published yet — so today it buys nothing. What makes it thinkable is measured:
-# both tool crates' library code built against 0.16 and 0.17 unchanged, though
-# 0.17 still broke a test. 0.18 needed changes in both crates' tests (`ToolCtx`)
-# and in git's schema (`--help`). What it would cost is a CI job that
-# resolves and tests the **low** end; without one, a range is a claim CI never
-# checks.
-kaish-kernel = { version = "0.19", default-features = false }
-kaish-client = "0.19"
+# `kaish-web` links the kernel and takes one minor. The two tool crates link
+# only `kaish-tool-api` and `kaish-types` (their tests add `kaish-kernel`, with
+# the same range in their `[dev-dependencies]`) and accept 0.19 and 0.20, so an
+# embedder on either minor can use them. `Cargo.lock` here holds 0.20;
+# `scripts/test-low-end.sh` builds and tests the tool crates on 0.19, and CI
+# runs it. AGENTS.md, "kaish dependency pinning", says when an embedder on 0.19
+# gets two copies of a kaish crate.
+kaish-kernel = { version = "0.20", default-features = false }
+kaish-client = "0.20"
 # The out-of-tree tool surface: `kaish-tools-git` implements `Tool` against
 # these two and never touches `kaish-kernel`, which is the whole point of the
 # honest-external-embedder posture — `kaish-tools-host` (kaish's own
 # out-of-tree bundle) depends on exactly this pair and nothing more.
-kaish-tool-api = "0.19"
-kaish-types = "0.19"
+kaish-tool-api = ">=0.19, <0.21"
+kaish-types = ">=0.19, <0.21"
 
 [profile.release]
 # The wasm bundle ships over the network — favor size.

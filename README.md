@@ -98,10 +98,11 @@ deno run --allow-net --allow-run scripts/e2e.ts
 
 ## kaish dependency
 
-All four kaish crates are pinned to **published crates.io versions** — `"0.19"`
-as of 2026-11-10 — which keeps kaish-extras an honest external embedder of the
-same API everyone else gets. A git rev is an affordance no real embedder has,
-so it is used only while developing against an unreleased kaish boundary.
+kaish-extras depends on **published crates.io versions** of kaish, which keeps
+it an external embedder of the same API everyone else gets. `kaish-web` takes
+`"0.20"`. `kaish-tools-git` and `kaish-tools-curl` accept `">=0.19, <0.21"`, and
+`scripts/test-low-end.sh` tests them on 0.19.0. A git rev is used only while
+developing against an unreleased kaish boundary.
 
 The rules for changing the pin, and what a kaish minor costs here, are in
 [AGENTS.md](AGENTS.md), "kaish dependency pinning".
