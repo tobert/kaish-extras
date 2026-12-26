@@ -1113,8 +1113,11 @@ This crate publishes as **`0.10.0`** and does **not** inherit
 `^0.8` does not resolve to `0.10.0`, so publishing forward rather than
 resetting the number does not move any existing consumer.
 
-Depend on it the way the root `Cargo.toml` here depends on the four kaish
-crates: a caret range on a **published** version (`"0.10"`, not a git rev), so
+It accepts kaish 0.19 and 0.20; `AGENTS.md`, "kaish dependency pinning", says
+what an embedder on 0.19 does to get one copy of each kaish crate.
+
+Depend on it with a caret range on a **published** version (`"0.10"`, not a
+git rev), so
 a patch release resolves automatically and a minor bump — pre-1.0, a minor
 here can carry a breaking change — is a deliberate, reviewed step rather
 than something that rides in silently. `git info`'s `capabilities.limits`

@@ -33,48 +33,42 @@ has caught real broken deploys.
 
 ## kaish dependency pinning
 
-`[workspace.dependencies]` in the root `Cargo.toml` pins all four kaish crates
-to **published crates.io versions** (`"0.19"` as of 2026-11-10, resolving
-0.19.0). Rules:
+The root `Cargo.toml` names **published crates.io versions** of kaish
+(0.20.0 in `Cargo.lock` as of 2026-12-26). Rules:
 
-- **All four must pin the SAME version** — mixing them puts two copies of a
-  kaish crate in the dependency graph.
-- **The pin is a caret range, and downstream depends on that.** `"0.19"` is
-  `^0.19`: any 0.19.x patch resolves, so an embedder that consumes both a tool
-  crate from here and kaish directly (kaijutsu) can move between 0.19 patches
-  and still unify on one copy of each kaish crate. The next minor cannot ride
-  along — pre-1.0 a minor carries breaking changes — so a kaish minor is a
-  bump here that has to build and pass the checks, and kaijutsu has to move
-  with it. Do not widen the range to buy the illusion.
-- **A two-minor range makes the two-copies failure MORE reachable, not less.**
-  Measured with cargo and the real crates on 2026-09-01, three resolutions of
-  one graph where an embedder depends on a tool crate from here:
+- **`kaish-web` and the tool crates ask for different versions.**
+  `kaish-kernel` and `kaish-client`, which `kaish-web` links, are `"0.20"`.
+  `kaish-tool-api` and `kaish-types`, which the tool crates link, are
+  `">=0.19, <0.21"`, and so is each tool crate's `kaish-kernel`
+  dev-dependency. Keep the two tool crates on the same range.
+- **A build resolves one version of each kaish crate.** Two copies of
+  `kaish-types` mean our `Tool` impl does not satisfy the embedder's kernel
+  `Tool`, and the embedder fails to compile. Check with
+  `cargo tree -i kaish-types` and `-i kaish-tool-api`.
+- **A new lockfile on 0.19 resolves two copies.** Cargo does not unify across
+  pre-1.0 minors, so for a range it takes the newest one. Measured 2026-12-26
+  with an embedder that depends on `kaish-kernel` and both tool crates:
 
-  | tool crate asks | embedder asks | cargo resolves |
+  | embedder's kernel | lockfile | `kaish-types`, `kaish-tool-api` |
   |---|---|---|
-  | `">=0.16, <0.18"` | `^0.16` | **0.16.0 and 0.17.0 — two copies** |
-  | `">=0.16, <0.18"` | `^0.17` | 0.17.0, one copy |
-  | `"0.16"` | `^0.16` | 0.16.0, one copy (the control) |
+  | `"0.20"` | new | 0.20.0 |
+  | `"0.19"` | new | **0.19.0 and 0.20.0** |
+  | `"0.19"` | already holds 0.19.0, tool crates added | 0.19.0 |
 
-  Cargo does not unify across compatibility groups: pre-1.0 it treats 0.16.x
-  and 0.17.x as incompatible, so a requirement spanning both is satisfied
-  inside *either* group and the resolver takes the newest. The range therefore
-  splits the graph exactly when the embedder is on the **lower** minor — which
-  is the embedder widening was supposed to help. The one it does help is
-  already on the newer minor and needed nothing. `kaish-types` splitting is
-  fatal rather than wasteful: our `Tool` impl stops satisfying the embedder's
-  kernel `Tool`, which is a trait mismatch, not a duplicate-symbol warning.
+  The fix for the middle row, in the embedder:
 
-  So the reason to keep a tight pin is not caution about untested versions —
-  it is that a tight pin **forces both sides onto one version together**, and
-  that coordinated move is the thing that actually fixes the embedder.
-  kaijutsu-lead named this from downstream before it was measured here, having
-  just been broken by the 0.16→0.17 skew.
-
-  Amy's call on 2026-09-01 was to revisit at publish; the measurement above is
-  what that revisit should start from. If a range is ever wanted anyway, the CI
-  job that resolves and tests the **low** end is not garnish — the bad state
-  compiles clean in this repo and only fails in the embedder's.
+  ```bash
+  cargo update -p kaish-tool-api@0.20.0 --precise 0.19.0
+  cargo update -p kaish-types@0.20.0 --precise 0.19.0
+  ```
+- **The range is checked at both ends.** The ordinary CI jobs test 0.20.0.
+  `scripts/test-low-end.sh` removes `kaish-web` from the workspace, resolves
+  every kaish crate to 0.19.0, and runs the tool crates' tests. Run it after a
+  change to either tool crate. A range without this check claims a
+  compatibility nobody tested.
+- **Widening the range is a measured change.** Raise the upper bound only
+  after the tool crates build and pass on the new minor. Drop the low end when
+  code here needs something only the newer minor has.
 - **A cross-boundary break is invisible from the repo that causes it, so "our
   tests pass" is not evidence about it.** A split-capable range resolves to one
   copy here and to two in the embedder's graph; our whole suite stays green
@@ -118,6 +112,11 @@ to **published crates.io versions** (`"0.19"` as of 2026-11-10, resolving
   and `HEAD^` unquoted, which retired the K3 canary; 0.18.1 carries
   `to_argv`'s repeatable-flag fix (kaish #525), which neither crate here
   needs now (git binds verbatim, curl binds raw argv).
+- **What 0.20 changed here** (bumped 2026-12-26). Nothing failed to build and
+  nothing failed a test, on 0.20.0 or on 0.19.0. The 0.20 entries a tool could
+  see: bare `echo` prints a newline, `ExecuteOptions` is `#[non_exhaustive]`
+  (no crate here builds one with a struct literal), and `--json` serializes a
+  tool's `.data` before its `OutputData`.
 - **What 0.19 changed here** (bumped 2026-11-10). Nothing failed to build and
   nothing failed a test: both tool crates and `kaish-web` compiled unchanged,
   and clippy is clean on native and wasm. The 0.19 entries decided against
@@ -137,7 +136,7 @@ to **published crates.io versions** (`"0.19"` as of 2026-11-10, resolving
   real embedder has. Go back to one only while developing against an unreleased
   kaish boundary, and come back off it.
 - Workflow for changes that need a kaish-side boundary: open a kaish PR, pin all
-  four here to the PR branch head to develop against it, then move back to the
+  kaish crates here to the PR branch head to develop against it, then move back to the
   published version once the release carrying it lands — not to the merged main
   sha, unless the wait is genuinely blocking.
 
